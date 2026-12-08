@@ -2,14 +2,11 @@ name: Refresh incident data
 
 on:
   schedule:
-    # 1st of every month, 10:00 UTC (4–5 am Central). The county posts a new weekly file every Wednesday.
-    - cron: '0 10 1 * *'
+    # The county replaces its single weekly file every Wednesday (one week of calls per file), so this has to run
+    # weekly to keep an unbroken archive. Wednesday 15:00 UTC (9 am Central) plus a Sunday retry; both are idempotent.
+    - cron: '0 15 * * 3'
+    - cron: '0 15 * * 0'
   workflow_dispatch:
-    inputs:
-      since:
-        description: 'Only download weekly files dated on/after YYYYMMDD (blank = all files)'
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -29,12 +26,13 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Download weekly CSVs, geocode, rebuild site
-        run: bash pipeline/run.sh "${{ github.event.inputs.since }}"
+      - name: Download this week's CSV, archive it, geocode, rebuild site
+        run: bash pipeline/run.sh
 
       - name: Record build summary
         run: |
           echo "## Rebuild $(date -u +%Y-%m-%d)" >> "$GITHUB_STEP_SUMMARY"
+          ls pipeline/weekly | tail -n 3 | sed 's/^/archived: /' >> "$GITHUB_STEP_SUMMARY"
           tail -n 3 pipeline/build/geocode.log >> "$GITHUB_STEP_SUMMARY" || true
           python3 -c "import json;d=json.load(open('data/index.json'));print('Data range:',d['first_h'],'–',d['last_h']);print('Incidents:',sum(c['n'] for c in d['cities']))" >> "$GITHUB_STEP_SUMMARY"
 
@@ -42,7 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html data
+          git add index.html data pipeline/weekly
           if git diff --cached --quiet; then
             echo "No changes — site already current."
           else
