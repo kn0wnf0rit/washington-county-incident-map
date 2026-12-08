@@ -6,6 +6,12 @@ def block_of(n):
 def mask_address(a):
     """Reduce any exact house number the county left in the log to the block form it normally publishes."""
     s = re.sub(r'\s+', ' ', a.strip())
+    m = re.match(r'^(\d*)(X{2,3})\s*-\s*(\d*)(X{2,3})\s+(.*)$', s, re.I)
+    if m:
+        b1, b2 = (m.group(1)+m.group(2).upper()), (m.group(3)+m.group(4).upper())
+        if b1 == b2: return b1 + ' ' + m.group(5)
+        lo, hi = sorted([b1, b2], key=lambda b: (len(b), b))
+        return lo + '-' + hi + ' ' + m.group(5)
     m = re.match(r'^(\d*)(X{2,3})\s*-\s*(\d{1,5})\s*(.*)$', s, re.I)
     if m:
         return (m.group(1)+m.group(2).upper() + ' ' + m.group(4)).strip()

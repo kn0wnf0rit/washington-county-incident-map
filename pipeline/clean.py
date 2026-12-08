@@ -11,8 +11,8 @@ def pdate(s):
     return None
 import os, sys
 seen={}; rows=[]; bad=0; sources=set()
-files=sorted(glob.glob('history/*.csv'))+sorted(glob.glob('raw/*.csv'))
-if not files: sys.exit('no input CSVs found in history/ or raw/')
+files=sorted(glob.glob('history/*.csv'))+sorted(glob.glob('weekly/*.csv'))+sorted(glob.glob('raw/*.csv'))
+if not files: sys.exit('no input CSVs found in history/, weekly/ or raw/')
 for f in files:
     with open(f,encoding='utf-8-sig',newline='') as fh:
         r=csv.reader(fh); hdr=next(r)
@@ -28,6 +28,9 @@ for f in files:
             a=addr
             m=re.match(r'^(.*?),\s*([A-Z .\']+)$',a)
             if m: a=m.group(1).strip()
+            # newer files append the city with no comma: "2XXX 3RD ST N BAYPORT"
+            cr=row[1].strip()
+            if cr and a.upper().endswith(' '+cr.upper()) and len(a)>len(cr)+1: a=a[:-len(cr)-1].rstrip(' ,')
             key=case or (ts+a+ev)
             if key in seen: continue
             seen[key]=1

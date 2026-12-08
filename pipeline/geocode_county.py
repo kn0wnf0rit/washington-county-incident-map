@@ -342,6 +342,7 @@ def seg_point_dist(p,a,b):
 
 # ---------- parsing ----------
 SEP = re.compile(r'\s*(?:/|&|@|\bAT\b|\bJSO\b|\bJNO\b|\bJWO\b|\bJEO\b|\bOVER\b|\bTO\b|\bAND\b|\bUNDER\b)\s*', re.I)
+RANGE = re.compile(r'^\s*(\d*)(X{2,3})\s*-\s*(\d*)(X{2,3})\s+(.*?)\s*$', re.I)
 BLOCK = re.compile(r'^\s*(\d*)\s*(X{2,3})?\s*(?:-\s*(\d{2,5})\s*)?(?:-?\s*(?:BLOCK|BLK)\s*(?:OF\s*)?)?(.*?)\s*$', re.I)
 NOISE = re.compile(r'\b(EB|WB|NB|SB|RAMP|EXIT|ENTRANCE|MM|MILE MARKER|BRIDGE)\b', re.I)
 
@@ -390,13 +391,24 @@ def _geocode(ci, addr):
             m=ci.midpoint(names[0]); return m,'street',names[0]
         return None,'none',''
     a = NOISE.sub(' ', a).strip()
+    # "5XXX - 5XXX STAGECOACH TRL N" / "8XXX - 7XXX 80TH ST S": a block range (newer county format)
+    rng=None
+    mr = RANGE.match(a)
+    if mr:
+        p1,x1,p2,x2,street_r = mr.groups()
+        b1 = (int(p1)*10**len(x1), int(p1)*10**len(x1)+10**len(x1)-1) if p1 else ((10,99) if len(x1)==2 else (100,999))
+        b2 = (int(p2)*10**len(x2), int(p2)*10**len(x2)+10**len(x2)-1) if p2 else ((10,99) if len(x2)==2 else (100,999))
+        rng=(min(b1[0],b2[0]), max(b1[1],b2[1]))
+        a = (p1 or '')+x1+' '+street_r
     m = BLOCK.match(a)
     if m and not m.group(2) and not m.group(3) and re.match(r'^\d{1,5}\s+(?![Xx-])\S', a):
         a = re.sub(r'^(\d+)\s+', r'0XXX -\1 ', a); m = BLOCK.match(a)
     if m and (m.group(2) or m.group(3) or re.match(r'^\d{3,5}\s*(BLOCK|BLK)', a, re.I)):
         prefix=m.group(1); xs=m.group(2) or ''; exact=m.group(3); street=m.group(4)
         c = ci.resolve(street)
-        if exact:
+        if rng:
+            lo,hi=rng; n=(lo+hi)/2; tag='block' if prefix else 'xxx'
+        elif exact:
             lo,hi=block_range(int(exact)); n=(lo+hi)/2; tag='block'   # never place an exact house number; use its block
         elif prefix:
             p=int(prefix); k=len(xs)
