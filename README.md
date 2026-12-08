@@ -18,20 +18,22 @@ Incident rows are `[case, YYMMDDHHMM, addressIdx, eventIdx, severity, precisionI
 
 ## Source and method
 
-* Data: https://web1.co.washington.mn.us/MediaReports/RMS/ — every weekly `IncidentSummary_YYYYMMDD.csv`, concatenated and de-duplicated by case number. The log covers the Sheriff's Office and the police departments that share its records system (Oakdale, Woodbury, Stillwater, Cottage Grove, Bayport, Forest Lake, St. Paul Park). 2022 is partial (starts Sept 4). Rows tagged "Saint Paul" (160) are outside the county and were dropped.
+* Data: Washington County Sheriff's Office public data page (https://washingtoncountymn.gov/2979/Law-Enforcement-Public-Data), weekly Incident Summary CSV, every weekly file concatenated and de-duplicated by case number. The log covers the Sheriff's Office and the police departments that share its records system (Oakdale, Woodbury, Stillwater, Cottage Grove, Bayport, Forest Lake, St. Paul Park). 2022 is partial (starts Sept 4); Sep 6 – Nov 21, 2026 is missing (see Refreshing). Rows tagged "Saint Paul" (160) are outside the county and were dropped.
 * Placement: the county publishes only a block ("5XXX 157th St N"), an intersection, or a bare street. Each address is matched to OpenStreetMap centerlines restricted to the city (plus a 1 km buffer). Block numbers are placed from OSM address points on that street when they exist, otherwise from Washington County's house-number grid (about 1,000 numbers per mile, with a per-city offset calibrated on OSM address points). Intersections are computed from the centerlines. Older river towns with their own numbering (Stillwater, Bayport, Mahtomedi, Newport, Forest Lake downtown…) fall back to street level more often. Every dot is nudged a few dozen meters (seeded by case number) so overlapping calls stay visible. 97.7% of incidents are placed; the rest ("Unknown", private roads, unmapped streets) are counted but not drawn.
 * Severity tiers are an editorial grouping of the county's 1,185 event labels (explicit lists plus keyword rules), not an official ranking.
 * Base map © OpenStreetMap contributors (ODbL). Incident data © Washington County.
 
 ## Refreshing (automated)
 
-The county posts a new weekly CSV every Wednesday. A GitHub Actions workflow (`.github/workflows/update.yml`) runs on the 1st of every month (and on demand from the Actions tab via "Run workflow"): it downloads every weekly file from the county directory, merges them with the archived history in `pipeline/history/`, de-duplicates by case number, re-tiers severity, geocodes, rebuilds `index.html` and `data/`, and commits the result. GitHub Pages redeploys from `main` automatically, so the live site updates with no manual step. Each run writes a summary (date range, incident count, placement rate) to the Actions job page; a failed run — for example if the county changes its site layout — shows up as a red run and an email from GitHub.
+A GitHub Actions workflow (`.github/workflows/update.yml`) runs every Wednesday and Sunday (and on demand from the Actions tab via "Run workflow"). It downloads the county's current weekly Incident Summary CSV, archives it as `pipeline/weekly/IncidentSummary_<last-day>.csv`, merges every archived week with the 2022–Sep 2026 history in `pipeline/history/`, de-duplicates by case number, re-tiers severity, geocodes, rebuilds `index.html` and `data/`, and commits the result. GitHub Pages redeploys from `main` automatically, so the live site updates with no manual step. Each run writes a summary (weeks archived, date range, incident count, placement rate) to the Actions job page; a failed run — for example if the county moves the file again — shows as a red run and an email from GitHub.
+
+Why weekly rather than monthly: in late 2026 the county replaced its directory of dated weekly files (`web1.co.washington.mn.us/MediaReports/RMS/`, now gone) with a single rolling file that holds one week and is overwritten every Wednesday. Anything not captured within the week is lost, which is also why Sep 6 – Nov 21, 2026 is missing from the data.
 
 To run it locally: `bash pipeline/run.sh` (Python 3.10+, no third-party packages). Street geometry comes from `pipeline/osm_county.txt`, a one-time OpenStreetMap extract; it only needs refreshing if new streets are built.
 
 ```
-pipeline/fetch.py          download weekly CSVs into pipeline/raw/
-pipeline/clean.py          merge history/ + raw/, dedupe, parse dates, assign severity
+pipeline/fetch.py          download the current weekly CSV into pipeline/weekly/
+pipeline/clean.py          merge history/ + weekly/, dedupe, parse dates, assign severity
 pipeline/severity.py       severity tiers (explicit lists + keyword rules)
 pipeline/geocode_county.py per-city geocoder (OSM address points, county grid, intersections)
 pipeline/mask.py           reduces any exact house numbers in the log to block level
